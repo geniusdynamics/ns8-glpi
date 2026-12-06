@@ -20,7 +20,7 @@ corepack_version=0.36.0
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
 GLPI_VERSION=11.0.13
 # renovate: datasource=docker packageName=docker.io/mariadb
-MARIADB_VERSION=10.11.19
+MARIADB_VERSION=10.11.20
 # Create a new empty container image
 container=$(buildah from scratch)
 
