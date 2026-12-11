@@ -18,7 +18,7 @@ reponame="glpi"
 # renovate: datasource=npm packageName=corepack
 corepack_version=0.36.0
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
-GLPI_VERSION=11.0.13
+GLPI_VERSION=11.0.14
 # renovate: datasource=docker packageName=docker.io/mariadb
 MARIADB_VERSION=10.11.19
 # Create a new empty container image
