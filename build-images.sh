@@ -16,7 +16,7 @@ repobase="${REPOBASE:-ghcr.io/geniusdynamics}"
 reponame="glpi"
 # Node.js 25+ no longer ships Corepack, install it from npm
 # renovate: datasource=npm packageName=corepack
-corepack_version=0.36.0
+corepack_version=0.37.0
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
 GLPI_VERSION=11.0.13
 # renovate: datasource=docker packageName=docker.io/mariadb
