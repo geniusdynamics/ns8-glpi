@@ -17,8 +17,9 @@ reponame="glpi"
 # Node.js 25+ no longer ships Corepack, install it from npm
 # renovate: datasource=npm packageName=corepack
 corepack_version=0.36.0
+# GLPI 12 requires MariaDB >= 10.11 and PHP >= 8.3 (the official image ships PHP 8.5).
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
-GLPI_VERSION=11.0.13
+GLPI_VERSION=12.0.3
 # renovate: datasource=docker packageName=docker.io/mariadb
 MARIADB_VERSION=10.11.19
 # Create a new empty container image

@@ -18,7 +18,7 @@
 #   Without config_db.php the official image would run a new installation
 #   instead of updating the existing database.
 #
-# glpi_html is kept untouched: remove it by hand once GLPI 11 works.
+# glpi_html is kept untouched: remove it by hand once the updated module works.
 #
 
 set -e -o pipefail

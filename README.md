@@ -2,7 +2,7 @@
 
 [GLPI](https://glpi-project.org) IT asset management and service desk for
 [NethServer 8](https://github.com/NethServer/ns8-core), with the official
-[`glpi/glpi`](https://hub.docker.com/r/glpi/glpi) image (GLPI 11) and MariaDB.
+[`glpi/glpi`](https://hub.docker.com/r/glpi/glpi) image (GLPI 12) and MariaDB.
 
 
 ## Install
@@ -18,22 +18,19 @@ Output example:
 
 ## Configure
 
-Let's assume that the mattermost instance is named `glpi1`.
+Let's assume that the instance is named `glpi1`.
 
 Launch `configure-module`, by setting the following parameters:
 - `host`: a fully qualified domain name for the application
 - `http2https`: enable or disable HTTP to HTTPS redirection (true/false)
 - `lets_encrypt`: enable or disable Let's Encrypt certificate (true/false)
-- `MARIADB_DB_HOST`: 127.0.0.1
-- `MARIADB_DB_USER`: glpi
-- `MARIADB_DB_PASSWORD`: Glpi,1234
-- `MARIADB_DB_NAME=`: glpi
+
 Example:
 
 ```
-api-cli run configure-module --agent module/glpi1 --data - <<EOF
+api-cli run module/glpi1/configure-module --data - <<EOF
 {
-  "host": "kickstart.domain.com",
+  "host": "glpi.domain.org",
   "http2https": true,
   "lets_encrypt": false
 }
@@ -41,10 +38,9 @@ EOF
 ```
 
 The above command will:
-- start and configure the kickstart instance
-- configure a virtual host for trafik to access the instance
+- start and configure the glpi instance
+- configure a virtual host for Traefik to access the instance
 
-Defaults
 ## First login
 
 At its first start the `glpi/glpi` image installs GLPI in the module
@@ -53,22 +49,56 @@ at once (GLPI lists them on its home page): `glpi`/`glpi` (super-admin),
 `tech`/`tech`, `normal`/`normal` and `post-only`/`postonly`.
 
 At every start the image also updates the database schema, after an update
-of the module to a newer GLPI version.
+of the module to a newer GLPI version. The first start can take a few
+minutes while GLPI installs or upgrades the database.
 
-## Update from GLPI 10
+## Upgrade notes
+
+The official `glpi/glpi` image keeps the same `GLPI_DB_*` environment
+variables and `/var/glpi` volume layout between GLPI 11 and GLPI 12. GLPI 12
+requires PHP >= 8.3 (provided by the image, currently PHP 8.5) and
+MariaDB >= 10.11: the module stays on the MariaDB 10.11 branch, so no
+database server upgrade or dump/restore is required.
+
+Always back up the instance before a major GLPI upgrade. A module backup
+holds a dump of the `glpi` database, `glpi-db.env`, `database.env` and the
+`glpi-data` volume (configuration including `glpicrypt.key`, documents and
+marketplace plugins).
+
+Check that installed marketplace plugins support GLPI 12, or disable them
+before updating: an incompatible plugin can break the schema update or the
+interface. Plugin files remain in `glpi-data/marketplace` and are never
+deleted by the module. Install GLPI 12 compatible versions from the
+marketplace after the update. After a GLPI update users have to log in again,
+because the session cookie name includes the GLPI version.
+
+### From GLPI 11
+
+Updating the module to GLPI 12 keeps the database and the `glpi-data`
+volume. On the first start the image runs `database:update` and upgrades the
+schema from GLPI 11 to GLPI 12 before Apache starts. Tickets, assets, users,
+settings and documents are preserved.
+
+The legacy REST API still works in GLPI 12 at the same `/apirest.php` URL
+(now served by the Symfony router instead of a PHP script in the GLPI root):
+`/apirest.php/initSession` with `App-Token` and a user token, the flow used
+by `ns8-cmdb-sync`, keeps working with the existing API client and tokens.
+As before, the API must be enabled in the GLPI configuration.
+
+### From GLPI 10
 
 Releases up to 2.0.0 ran the `geniusdynamics/glpi` image (GLPI 10). Updating
-the module to this version:
+the module to a current release:
 
 - converts `glpi-db.env` to the `GLPI_DB_*` settings of the official image;
 - copies the GLPI `config` (database settings and the `glpicrypt.key`
   encryption key), `files` and `marketplace` directories from the old
   `glpi_html` volume to the new `glpi-data` volume;
-- starts GLPI 11, which updates the database schema from GLPI 10.
+- starts GLPI 12, which updates the database schema from GLPI 10.
 
 Back up the instance before updating. Plugins installed in the old
-`plugins` directory are not copied: install their GLPI 11 versions from the
-marketplace. The old `glpi_html` volume is left in place; once GLPI 11 works,
+`plugins` directory are not copied: install their GLPI 12 versions from the
+marketplace. The old `glpi_html` volume is left in place; once GLPI 12 works,
 remove it with `runagent -m glpi1 podman volume rm glpi_html`. Backups of the
 old releases restore the same way.
 
