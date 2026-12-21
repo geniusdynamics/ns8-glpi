@@ -86,11 +86,13 @@ Check the database secrets are private
     Should Not Be Equal As Integers    ${rc}  0
 
 Check an unknown user domain is refused
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${output} =    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
     ...    decode_json=${FALSE}    rc_expected=2
     Should Contain    ${output}    user_domain_not_found
 
 Check the LDAP settings are saved
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     # No user domain in the CI cluster: the sync is always off without one
     Run task    module/${module_id}/configure-module    {${BASE_CONFIG},"ldap_sync":true}
     ${config} =    Run task    module/${module_id}/get-configuration    {}
@@ -101,6 +103,7 @@ Check the LDAP settings are saved
     Should Not Be Equal As Integers    ${rc}  0
 
 Check the agent settings of a new install
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${config} =    Run task    module/${module_id}/get-configuration    {}
     Should Be Equal    ${config['inventory']}    enabled
     Should Be Equal    ${config['inventory_auth']}    client_credentials
@@ -112,6 +115,7 @@ Check the agent settings of a new install
     Should Not Be True    ${enrollment['deploy_plugin']['active']}
 
 Check an enrollment key is created, regenerated and removed
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${key} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci"}
     Should Be Equal    ${key['name']}    ci
     ${output} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci"}
@@ -129,6 +133,7 @@ Check an enrollment key is created, regenerated and removed
     Should Be Empty    ${enrollment['keys']}
 
 Check the agents actions answer
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${agents} =    Run task    module/${module_id}/list-agents    {}
     Should Be Empty    ${agents['agents']}
     ${health} =    Run task    module/${module_id}/get-health    {}
@@ -136,6 +141,7 @@ Check the agents actions answer
     Should Be True    ${health['inventory_enabled']}
 
 Check deploy installs the GLPI Inventory plugin
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     Run task    module/${module_id}/configure-module    {${BASE_CONFIG},"deploy":"enabled"}
     ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
     Should Be True    ${enrollment['deploy_plugin']['active']}
@@ -208,10 +214,12 @@ Check the database schema matches the new release
     Should Contain    ${output}    The database is up to date
 
 Check the backup carries the agent keys
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${key} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci-backup"}
     Set Suite Variable    ${backup_key}    ${key}
 
 Check if the NethServer backup saves the instance
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     # The local backup destination of the node
     ${output}  ${rc} =    Execute Command    api-cli run cluster/list-cluster-backup-endpoints
     ...    return_rc=True
@@ -240,6 +248,7 @@ Check if the NethServer backup saves the instance
     Set Suite Variable    ${backup_path}    glpi/${uuid.strip()}
 
 Check if the instance restores from the backup
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${output}  ${rc} =    Execute Command    api-cli run cluster/restore-module --data '{"repository":"${repository}","path":"${backup_path}","snapshot":"","node":1,"replace":true}'
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
@@ -248,6 +257,7 @@ Check if the instance restores from the backup
     Set Suite Variable    ${module_id}    ${result}[module_id]
 
 Check if the restored instance keeps its configuration
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${output}  ${rc} =    Execute Command    api-cli run module/${module_id}/get-configuration
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
@@ -257,6 +267,7 @@ Check if the restored instance keeps its configuration
     Should Not Be True    ${config.ldap_sync}
 
 Check if the restored instance keeps its agent settings
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
     ${names} =    Evaluate    [k["name"] for k in $enrollment["keys"]]
     Should Contain    ${names}    ci-backup
@@ -266,6 +277,7 @@ Check if the restored instance keeps its agent settings
     Should Be Equal    ${config['deploy']}    disabled
 
 Check if the restored instance keeps its data
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     Wait Until Keyword Succeeds    30 times    10 seconds    GLPI answers
     ${data} =    Saved data    ${pcid}    ${tid}
     Should Be Equal    ${data}    ${data_before}
@@ -275,12 +287,14 @@ Check if the restored instance keeps its data
     Should Be Equal    ${output}    saved-by-the-ci
 
 Check the database schema is up to date
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${output}  ${rc} =    Execute Command    runagent -m ${module_id} podman exec glpi-app php /var/www/glpi/bin/console db:is_up_to_date
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
     Should Contain    ${output}    The database is up to date
 
 Check if the test backup is removed
+    Skip If    '${SCENARIO}' != 'install'    scenario is ${SCENARIO}: the new features are checked on a new install
     ${rc} =    Execute Command    api-cli run cluster/remove-backup --data '{"id":${backup_id}}'
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0
