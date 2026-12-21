@@ -16,7 +16,8 @@ repobase="${REPOBASE:-ghcr.io/geniusdynamics}"
 reponame="glpi"
 # Node.js 25+ no longer ships Corepack, install it from npm
 # renovate: datasource=npm packageName=corepack
-corepack_version=0.36.0
+corepack_version=0.37.0
+# GLPI 12 requires MariaDB >= 10.11 and PHP >= 8.3 (the official image ships PHP 8.5).
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
 GLPI_VERSION=12.0.3
 # GLPI 12 requires MariaDB 10.11 or later: stay on the 10.11 LTS branch
@@ -31,7 +32,7 @@ container=$(buildah from scratch)
 # Reuse existing nodebuilder-glpi container, to speed up builds
 if ! buildah containers --format "{{.ContainerName}}" | grep -q nodebuilder-glpi; then
 	echo "Pulling NodeJS runtime..."
-	buildah from --name nodebuilder-glpi -v "${PWD}:/usr/src:Z" docker.io/library/node:26.13.0-slim
+	buildah from --name nodebuilder-glpi -v "${PWD}:/usr/src:Z" docker.io/library/node:26.15.0-slim
 	buildah run nodebuilder-glpi sh -c "npm install -g corepack@${corepack_version} && corepack enable"
 fi
 
@@ -69,7 +70,7 @@ buildah add "${container}" ui/dist /ui
 # Select you image(s) with the label org.nethserver.images
 # ghcr.io/xxxxx is the GitHub container registry or your own registry or docker.io for Docker Hub
 # The image tag is set to latest by default, but can be overridden with the IMAGETAG environment variable
-# --label="org.nethserver.images=docker.io/mariadb:10.11.20 docker.io/roundcube/roundcubemail:1.6.4-apache"
+# --label="org.nethserver.images=docker.io/mariadb:10.11.20"
 # rootfull=0 === rootless container
 # tcp-ports-demand=1 number of tcp Port to reserve , 1 is the minimum, can be udp or tcp
 buildah config --entrypoint=/ \

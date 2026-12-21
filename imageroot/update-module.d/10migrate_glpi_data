@@ -6,8 +6,8 @@
 #
 
 # Instances of the old geniusdynamics/glpi image move to the official
-# glpi/glpi image: see bin/migrate-glpi-data. 20restart then starts GLPI 11,
-# which updates the database schema.
+# glpi/glpi image: see bin/migrate-glpi-data. 20restart then starts the
+# current GLPI image, which updates the database schema.
 
 set -e
 exec 1>&2
