@@ -1,4 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>NethServer/.github:ns8-automerge"]
+  "extends": ["local>NethServer/.github:ns8-automerge"],
+  "packageRules": [
+    {
+      "description": "Stay on the MariaDB 10.11 LTS branch: GLPI 12 supports it, a major upgrade needs a dump and restore",
+      "matchDepNames": ["mariadb"],
+      "allowedVersions": "/^10\\.11\\./"
+    },
+    {
+      "description": "A GLPI major upgrade migrates the database and can break plugins: review it by hand",
+      "matchDepNames": ["glpi/glpi"],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    }
+  ]
 }

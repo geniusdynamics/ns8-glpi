@@ -18,7 +18,8 @@ reponame="glpi"
 # renovate: datasource=npm packageName=corepack
 corepack_version=0.36.0
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
-GLPI_VERSION=11.0.13
+GLPI_VERSION=12.0.3
+# GLPI 12 requires MariaDB 10.11 or later: stay on the 10.11 LTS branch
 # renovate: datasource=docker packageName=docker.io/mariadb
 MARIADB_VERSION=10.11.19
 # Create a new empty container image
@@ -53,6 +54,7 @@ buildah config --entrypoint=/ \
 	--label="org.nethserver.tcp-ports-demand=1" \
 	--label="org.nethserver.rootfull=0" \
     --label="org.nethserver.min-core=3.0.0" \
+	--label="org.nethserver.volumes=glpi-data" \
 	--label="org.nethserver.images=docker.io/mariadb:${MARIADB_VERSION} docker.io/glpi/glpi:${GLPI_VERSION}" \
 	"${container}"
 # Commit the image
