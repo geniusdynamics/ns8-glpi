@@ -3,7 +3,7 @@
   "extends": ["local>NethServer/.github:ns8-automerge"],
   "packageRules": [
     {
-      "description": "Stay on the MariaDB 10.11 branch, a major upgrade needs a dump and restore",
+      "description": "Stay on the MariaDB 10.11 LTS branch: GLPI 12 supports it, a major upgrade needs a dump and restore",
       "matchDepNames": ["mariadb", "docker.io/mariadb", "library/mariadb"],
       "allowedVersions": "/^10\\.11\\./"
     },

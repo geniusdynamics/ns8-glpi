@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Push the module settings (user domain, inventory, deploy plugin) into GLPI.
+# Safe to run many times. Does nothing if GLPI is not running.
+#
+
+import glob
+import os
+import sys
+import time
+import subprocess
+import urllib.request
+import urllib.error
+import agent
+import glpi_agents
+from agent.ldapproxy import Ldapproxy
+
+# The first start installs the GLPI database, it can take a few minutes
+STARTUP_TIMEOUT = 600
+PLUGIN_DIR = "/var/glpi/marketplace/glpiinventory"
+PLUGIN_MARKER = ".ns8-version"
+
+if subprocess.run(["systemctl", "--user", "-q", "is-active", "glpi-app.service"]).returncode != 0:
+    print("glpi-app.service is not running, settings will be applied at next configuration", file=sys.stderr)
+    sys.exit(0)
+
+# Apache starts only after the GLPI database install or update is complete
+deadline = time.time() + STARTUP_TIMEOUT
+url = f"http://127.0.0.1:{os.environ['TCP_PORT']}/"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Any HTTP answer means Apache is up: never follow redirects to the public host name."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+while True:
+    try:
+        opener.open(url, timeout=5)
+        break
+    except urllib.error.HTTPError:
+        break
+    except Exception:
+        if time.time() > deadline:
+            print(agent.SD_ERR + "GLPI did not start in time", file=sys.stderr)
+            sys.exit(1)
+        time.sleep(3)
+
+
+def extract_deploy_plugin():
+    """Put the GLPI Inventory plugin shipped with the module in the GLPI marketplace folder."""
+    archives = glob.glob(os.path.join(os.environ["AGENT_INSTALL_DIR"], "glpi", "glpiinventory-*.tar.bz2"))
+    if not archives:
+        print(agent.SD_ERR + "GLPI Inventory plugin archive missing from the module image", file=sys.stderr)
+        sys.exit(1)
+    archive = archives[0]
+    version = os.path.basename(archive)[len("glpiinventory-"):-len(".tar.bz2")]
+    # The marker tells a plugin extracted by NS8 from one installed by hand, which is never replaced
+    probe = subprocess.run(["podman", "exec", "glpi-app", "sh", "-c",
+        f"test -d {PLUGIN_DIR} || exit 10; cat {PLUGIN_DIR}/{PLUGIN_MARKER} 2>/dev/null || exit 11"],
+        stdout=subprocess.PIPE, text=True)
+    if probe.returncode == 11:
+        print("GLPI Inventory plugin installed by hand, left as it is", file=sys.stderr)
+        return
+    if probe.returncode == 0 and probe.stdout.strip() == version:
+        return
+    # Extracted aside and marked first, then moved in place: an interrupted run never leaves a
+    # plugin folder without marker, which would look installed by hand and never be repaired
+    staging = "/var/glpi/marketplace/.ns8-glpiinventory"
+    with open(archive, "rb") as fp:
+        subprocess.run(["podman", "exec", "-i", "glpi-app", "sh", "-c",
+            f"rm -rf {staging} && mkdir {staging} && tar -xjf - -C {staging} "
+            f"&& echo {version} > {staging}/glpiinventory/{PLUGIN_MARKER} "
+            f"&& rm -rf {PLUGIN_DIR} && mv {staging}/glpiinventory {PLUGIN_DIR} && rmdir {staging}"],
+            stdin=fp, check=True)
+    print(f"GLPI Inventory plugin {version} extracted", file=sys.stderr)
+
+
+agent_settings = glpi_agents.agent_settings()
+if agent_settings["deploy"] == "enabled":
+    extract_deploy_plugin()
+
+settings = {
+    "NS8_HOST": os.environ["TRAEFIK_HOST"],
+    "NS8_INVENTORY": agent_settings["inventory"],
+    "NS8_INVENTORY_AUTH": agent_settings["inventory_auth"],
+    "NS8_DEPLOY": agent_settings["deploy"],
+}
+
+user_domain = os.getenv("USER_DOMAIN", "")
+if user_domain:
+    ldapproxy = Ldapproxy()
+    domain = ldapproxy.get_domain(user_domain)
+    if domain is None:
+        # The domain is gone from the cluster: disable its directory, local accounts keep working
+        print(agent.SD_WARNING + f"User domain {user_domain} not found, LDAP login disabled", file=sys.stderr)
+        settings["NS8_LDAP_DOMAIN"] = ""
+    else:
+        settings.update({
+            "NS8_LDAP_DOMAIN": user_domain,
+            "NS8_LDAP_HOST": "accountprovider",
+            "NS8_LDAP_PORT": str(domain["port"]),
+            "NS8_LDAP_SCHEMA": domain["schema"],
+            "NS8_LDAP_BASE_DN": domain["base_dn"],
+            "NS8_LDAP_BIND_DN": domain["bind_dn"],
+            "NS8_LDAP_BIND_PASSWORD": domain["bind_password"],
+            "NS8_LDAP_USERS_FILTER": ldapproxy.get_ldap_users_search_filter_clause(user_domain),
+        })
+else:
+    settings["NS8_LDAP_DOMAIN"] = ""
+
+# Secrets go through a private env file, never on the command line
+os.makedirs("secrets", mode=0o700, exist_ok=True)
+envfile = f"secrets/apply-config.env.{os.getpid()}"
+fd = os.open(envfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as fp:
+    for key, value in settings.items():
+        fp.write(f"{key}={value}\n")
+
+try:
+    with open(os.path.join(os.environ["AGENT_INSTALL_DIR"], "glpi", "apply-config.php"), "rb") as script:
+        proc = subprocess.run(["podman", "exec", "-i", f"--env-file={envfile}", "glpi-app", "php"],
+                              stdin=script, stdout=subprocess.PIPE, text=True)
+finally:
+    os.unlink(envfile)
+
+if proc.returncode != 0:
+    print(agent.SD_ERR + "GLPI configuration failed", file=sys.stderr)
+    sys.exit(proc.returncode)

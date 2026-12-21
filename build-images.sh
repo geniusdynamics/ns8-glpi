@@ -20,8 +20,12 @@ corepack_version=0.37.0
 # GLPI 12 requires MariaDB >= 10.11 and PHP >= 8.3 (the official image ships PHP 8.5).
 # renovate: datasource=docker packageName=docker.io/glpi/glpi
 GLPI_VERSION=12.0.3
+# GLPI 12 requires MariaDB 10.11 or later: stay on the 10.11 LTS branch
 # renovate: datasource=docker packageName=docker.io/mariadb
 MARIADB_VERSION=10.11.19
+# GLPI Inventory plugin, shipped in the image so nodes without Internet can enable it
+# renovate: datasource=github-releases packageName=glpi-project/glpi-inventory-plugin
+glpiinventory_version=1.7.0
 # Create a new empty container image
 container=$(buildah from scratch)
 
@@ -41,6 +45,26 @@ buildah run \
 
 # Add imageroot directory to the container image
 buildah add "${container}" imageroot /imageroot
+
+# The enrollment commands download the scripts of the tag of a release, or of the commit of any
+# other build: a branch moves and is deleted after the merge
+if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+    git_ref="${GITHUB_REF_NAME}"
+else
+    git_ref="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || true)}"
+fi
+git_ref_file="$(mktemp)"
+printf '%s\n' "${git_ref}" >"${git_ref_file}"
+buildah add --chmod 0644 "${container}" "${git_ref_file}" /imageroot/pypkg/git-ref
+# The ref exists only in the repository that built it: a fork must serve its own scripts
+git_repo="${GITHUB_REPOSITORY:-$(git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##' || true)}"
+printf '%s\n' "${git_repo}" >"${git_ref_file}"
+buildah add --chmod 0644 "${container}" "${git_ref_file}" /imageroot/pypkg/git-repo
+rm -f "${git_ref_file}"
+
+buildah add "${container}" \
+    "https://github.com/glpi-project/glpi-inventory-plugin/releases/download/${glpiinventory_version}/glpi-glpiinventory-${glpiinventory_version}.tar.bz2" \
+    "/imageroot/glpi/glpiinventory-${glpiinventory_version}.tar.bz2"
 buildah add "${container}" ui/dist /ui
 # Setup the entrypoint, ask to reserve one TCP port with the label and set a rootless container
 # Select you image(s) with the label org.nethserver.images
@@ -50,10 +74,11 @@ buildah add "${container}" ui/dist /ui
 # rootfull=0 === rootless container
 # tcp-ports-demand=1 number of tcp Port to reserve , 1 is the minimum, can be udp or tcp
 buildah config --entrypoint=/ \
-	--label="org.nethserver.authorizations=traefik@node:routeadm" \
+	--label="org.nethserver.authorizations=traefik@node:routeadm cluster:accountconsumer" \
 	--label="org.nethserver.tcp-ports-demand=1" \
 	--label="org.nethserver.rootfull=0" \
-    --label="org.nethserver.min-core=3.0.0" \
+    --label="org.nethserver.min-core=3.20.1" \
+	--label="org.nethserver.volumes=glpi-data" \
 	--label="org.nethserver.images=docker.io/mariadb:${MARIADB_VERSION} docker.io/glpi/glpi:${GLPI_VERSION}" \
 	"${container}"
 # Commit the image

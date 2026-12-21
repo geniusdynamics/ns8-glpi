@@ -9,13 +9,26 @@ import sys
 import json
 import agent
 import os
+from agent.ldapproxy import Ldapproxy
 
 request = json.load(sys.stdin)
 renv = request['environment']
 
+user_domain = renv.get("USER_DOMAIN", "")
+# The domain may be gone from the cluster this backup is restored into:
+# disable LDAP login, GLPI local accounts keep working
+if user_domain and user_domain not in Ldapproxy().get_domains_list():
+    print(agent.SD_WARNING + f"User domain {user_domain} not found, LDAP login disabled. GLPI local accounts still work", file=sys.stderr)
+    user_domain = ""
+
 configure_retval = agent.tasks.run(agent_id=os.environ['AGENT_ID'], action='configure-module', data={
-    "lets_encrypt": renv["TRAEFIK_LETS_ENCRYPT"] == "True",
+    "lets_encrypt": renv.get("TRAEFIK_LETS_ENCRYPT") == "True",
     "host": renv["TRAEFIK_HOST"],
-    "http2https": renv["TRAEFIK_HTTP2HTTPS"] == "True",
+    "http2https": renv.get("TRAEFIK_HTTP2HTTPS") == "True",
+    "user_domain": user_domain,
+    "ldap_sync": renv.get("LDAP_SYNC") == "True",
+    "inventory": renv.get("INVENTORY", "unmanaged"),
+    "inventory_auth": renv.get("INVENTORY_AUTH", "client_credentials"),
+    "deploy": renv.get("DEPLOY", "unmanaged"),
 })
 agent.assert_exp(configure_retval['exit_code'] == 0, "The configure-module subtask failed!")

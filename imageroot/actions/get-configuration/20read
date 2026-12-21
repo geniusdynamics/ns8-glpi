@@ -13,14 +13,23 @@ import os
 import sys
 import json
 import agent
+import glpi_agents
+from agent.ldapproxy import Ldapproxy
 
 # Prepare return variable
 config = {}
 
 # Read current configuration from the environment file
-config["host"] = os.getenv("TRAEFIK_HOST","")
+config["host"] = os.getenv("TRAEFIK_HOST", "")
 config["http2https"] = os.getenv("TRAEFIK_HTTP2HTTPS") == "True"
 config["lets_encrypt"] = os.getenv("TRAEFIK_LETS_ENCRYPT") == "True"
+config["user_domain"] = os.getenv("USER_DOMAIN", "")
+config["ldap_sync"] = os.getenv("LDAP_SYNC", "False") == "True"
+# The UI offers only domains that exist now; a restored one may be gone
+config["user_domains_list"] = sorted(Ldapproxy().get_domains_list())
+config.update(glpi_agents.agent_settings())
+# Settings must load even when GLPI fails, for example during a database migration
+config["agents_count"] = (glpi_agents.run("count-agents", required=False) or {}).get("count", 0)
 
 # Dump the configuration to stdout
 json.dump(config, fp=sys.stdout)
