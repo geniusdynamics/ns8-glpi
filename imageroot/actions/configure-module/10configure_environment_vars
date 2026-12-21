@@ -8,8 +8,11 @@
 import json
 import sys
 import agent
+import glpi_agents
 
 data = json.load(sys.stdin)
+# Before the host is saved: it tells a new install from an existing instance
+current = glpi_agents.agent_settings()
 
 # The LDAP bind credentials are not saved here: glpi-apply-config reads them
 # from the LDAP proxy at every run, they never reach Redis or a unit file.
@@ -17,3 +20,8 @@ user_domain = data.get("user_domain", "")
 agent.set_env("USER_DOMAIN", user_domain)
 # Without a user domain there is nothing to synchronize
 agent.set_env("LDAP_SYNC", bool(data.get("ldap_sync")) and user_domain != "")
+
+# Optional: older callers do not send them, the current values stay
+agent.set_env("INVENTORY", data.get("inventory", current["inventory"]))
+agent.set_env("INVENTORY_AUTH", data.get("inventory_auth", current["inventory_auth"]))
+agent.set_env("DEPLOY", data.get("deploy", current["deploy"]))

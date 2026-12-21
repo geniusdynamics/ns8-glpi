@@ -135,6 +135,83 @@
                 </div>
               </template>
             </template>
+            <!-- agents -->
+            <h4 class="mg-bottom">{{ $t("settings.agents") }}</h4>
+            <p class="mg-bottom maxwidth">{{ $t("settings.agents_description") }}</p>
+            <fieldset class="mg-bottom">
+              <legend class="bx--label">{{ $t("settings.inventory") }}</legend>
+              <cv-radio-group>
+                <cv-radio-button
+                  v-for="state in ['enabled', 'disabled', 'unmanaged']"
+                  :key="'inventory-' + state"
+                  name="inventory"
+                  :label="radioLabel(state)"
+                  :value="state"
+                  v-model="inventory"
+                  :disabled="loading.getConfiguration || loading.configureModule"
+                />
+              </cv-radio-group>
+              <div class="bx--form__helper-text">
+                {{ $t("settings.inventory_helper_" + inventory) }}
+              </div>
+            </fieldset>
+            <template v-if="inventory === 'enabled'">
+              <cv-select
+                v-model="inventoryAuth"
+                :label="$t('settings.inventory_auth')"
+                :helper-text="$t('settings.inventory_auth_helper_' + inventoryAuth)"
+                :disabled="loading.getConfiguration || loading.configureModule"
+                class="mg-bottom maxwidth"
+              >
+                <cv-select-option
+                  v-for="auth in ['client_credentials', 'basic_auth', 'none']"
+                  :key="'auth-' + auth"
+                  :value="auth"
+                  >{{ $t("settings.inventory_auth_option_" + auth) }}
+                </cv-select-option>
+              </cv-select>
+              <NsInlineNotification
+                v-if="inventoryAuth === 'none'"
+                kind="warning"
+                :title="$t('settings.inventory_auth_none_title')"
+                :description="$t('settings.inventory_auth_none_description')"
+                :showCloseButton="false"
+                class="maxwidth mg-bottom"
+              />
+            </template>
+            <fieldset class="mg-bottom">
+              <legend class="bx--label">{{ $t("settings.deploy") }}</legend>
+              <cv-radio-group>
+                <cv-radio-button
+                  v-for="state in ['enabled', 'disabled', 'unmanaged']"
+                  :key="'deploy-' + state"
+                  name="deploy"
+                  :label="radioLabel(state)"
+                  :value="state"
+                  v-model="deploy"
+                  :disabled="
+                    loading.getConfiguration ||
+                    loading.configureModule ||
+                    (state === 'enabled' && !!deployBlockedReason)
+                  "
+                />
+              </cv-radio-group>
+              <div class="bx--form__helper-text">
+                {{
+                  deployBlockedReason
+                    ? $t("settings." + deployBlockedReason)
+                    : $t("settings.deploy_helper_" + deploy)
+                }}
+              </div>
+            </fieldset>
+            <NsInlineNotification
+              v-if="deploy === 'enabled'"
+              kind="warning"
+              :title="$t('settings.deploy_enabled_title')"
+              :description="$t('settings.deploy_enabled_warning')"
+              :showCloseButton="false"
+              class="maxwidth mg-bottom"
+            />
             <cv-row v-if="error.configureModule">
               <cv-column>
                 <NsInlineNotification
@@ -195,6 +272,9 @@ export default {
       userDomains: [],
       isLdapEnabled: false,
       isLdapSyncEnabled: false,
+      inventory: "unmanaged",
+      inventoryAuth: "client_credentials",
+      deploy: "unmanaged",
       loading: {
         getConfiguration: false,
         configureModule: false,
@@ -211,6 +291,23 @@ export default {
   },
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
+    // the backend refuses deploy without inventory or authentication; unmanaged inventory is checked there
+    deployBlockedReason() {
+      if (this.inventory === "disabled") {
+        return "deploy_requires_inventory";
+      }
+      if (this.inventory === "enabled" && this.inventoryAuth === "none") {
+        return "deploy_requires_authentication";
+      }
+      return "";
+    },
+  },
+  watch: {
+    deployBlockedReason(reason) {
+      if (reason && this.deploy === "enabled") {
+        this.deploy = "disabled";
+      }
+    },
   },
   created() {
     this.getConfiguration();
@@ -279,9 +376,17 @@ export default {
       this.isLdapEnabled = hasDomain;
       this.userDomain = hasDomain ? config.user_domain : "";
       this.isLdapSyncEnabled = hasDomain ? config.ldap_sync : true;
+      this.inventory = config.inventory;
+      this.inventoryAuth = config.inventory_auth;
+      this.deploy = config.deploy;
 
       this.loading.getConfiguration = false;
       this.focusElement("host");
+    },
+    radioLabel(state) {
+      return state === "unmanaged"
+        ? this.$t("settings.managed_in_glpi")
+        : this.$t("settings." + state);
     },
     validateConfigureModule() {
       this.clearErrors(this);
@@ -358,6 +463,9 @@ export default {
             http2https: this.isHttpToHttpsEnabled,
             user_domain: this.isLdapEnabled ? this.userDomain : "",
             ldap_sync: this.isLdapEnabled && this.isLdapSyncEnabled,
+            inventory: this.inventory,
+            inventory_auth: this.inventoryAuth,
+            deploy: this.deploy,
           },
           extra: {
             title: this.$t("settings.instance_configuration", {

@@ -34,6 +34,15 @@ api-cli run module/glpi1/configure-module --data '{"host": "glpi.example.org", "
   Directory. It must exist in the cluster. Empty for local accounts only.
 - `ldap_sync`: synchronize the domain users every day (true/false). Always
   off without a user domain.
+- `inventory`: GLPI inventory from GLPI Agent: `enabled`, `disabled` or
+  `unmanaged`. `unmanaged` leaves the GLPI settings as they are. Omit to keep
+  the current value.
+- `inventory_auth`: how agents authenticate: `client_credentials` (enrollment
+  keys), `basic_auth` (one shared login) or `none`. Omit to keep the current
+  value.
+- `deploy`: package deployment with the GLPI Inventory plugin: `enabled`,
+  `disabled` or `unmanaged`. `enabled` is refused when the inventory is off or
+  agents do not authenticate. Omit to keep the current value.
 
 Read the settings with `api-cli run module/glpi1/get-configuration`.
 
@@ -99,6 +108,31 @@ Back up the instance before updating. Plugins installed in the old
 `plugins` directory are not copied: install their GLPI 12 versions from the
 marketplace. The old `glpi_html` volume is left in place; once GLPI works,
 remove it with `runagent -m glpi1 podman volume rm glpi_html`.
+
+## Inventory with GLPI Agent
+
+GLPI fills its asset list from GLPI Agent, installed on each computer. The
+**Agents** card of the settings turns the inventory on, picks how agents
+authenticate, and turns package deployment on. **Managed in GLPI** leaves the
+GLPI settings untouched: instances installed before these settings start
+there. The **Enrollment** page creates the enrollment keys and gives the
+install commands. The **Agents** page lists the agents and gives the update
+commands. The details are in the [agent guide](agent-guide.md).
+
+Package deployment installs the GLPI Inventory plugin shipped with the
+module. Turning it off deactivates the plugin but keeps its packages and
+tasks. A plugin installed by hand from the marketplace is never replaced.
+
+## GLPI health on the Status page
+
+The **GLPI health** cards of the Status page show the agents seen today and
+those silent for 7 days, the agent authentication and the deploy plugin, the
+emails waiting or failed, and the last run of the GLPI automatic actions. A
+warning shows when the agents do not authenticate, when the inventory has no
+authentication method, when emails fail, or when the automatic actions did
+not run for 15 minutes. The container runs them every minute: a longer
+silence means they stopped, and emails and deploy jobs wait. Restart the
+application then.
 
 ## Backup, restore and clone
 

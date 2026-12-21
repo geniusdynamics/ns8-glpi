@@ -6,9 +6,12 @@
 
 ## Documentation
 
-- [Admin guide](docs/admin-guide.md): install, settings, backup and restore,
-  upgrade, troubleshooting.
-- [Architecture](docs/architecture.md): containers, volumes, backup, actions.
+- [Admin guide](docs/admin-guide.md): install, settings, user domain, backup
+  and restore, upgrade, troubleshooting.
+- [Agent guide](docs/agent-guide.md): enrollment keys, install commands for
+  Windows, Linux and macOS, and package deployment.
+- [Architecture](docs/architecture.md): containers, what the module writes
+  into GLPI, backup, actions.
 
 ## Install
 

@@ -102,6 +102,94 @@
         />
       </cv-column>
     </cv-row>
+    <!-- GLPI health -->
+    <cv-row>
+      <cv-column class="page-subtitle">
+        <h4>{{ $t("status.glpi_health") }}</h4>
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="error.getHealth">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('action.get-health')"
+          :description="error.getHealth"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="healthWarnings.length">
+      <cv-column>
+        <NsInlineNotification
+          v-for="warning in healthWarnings"
+          :key="warning"
+          kind="warning"
+          :title="$t('status.' + warning + '_title')"
+          :description="$t('status.' + warning + '_description', healthParams)"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="healthReady ? String(health.agents.total) : '-'"
+          :description="
+            healthReady
+              ? $t('status.agents_seen', health.agents)
+              : $t('status.agents')
+          "
+          :icon="Laptop32"
+          :loading="loading.getHealth"
+          class="min-height-card"
+        />
+      </cv-column>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="healthReady ? inventoryTitle : '-'"
+          :description="
+            healthReady ? inventoryDescription : $t('status.inventory')
+          "
+          :icon="InventoryManagement32"
+          :loading="loading.getHealth"
+          class="min-height-card"
+        />
+      </cv-column>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="healthReady ? String(health.notifications.queued) : '-'"
+          :description="
+            healthReady && health.notifications.failing
+              ? $tc('status.emails_waiting_failing', health.notifications.failing, {
+                  count: health.notifications.failing,
+                })
+              : $t('status.emails_waiting')
+          "
+          :icon="Email32"
+          :loading="loading.getHealth"
+          class="min-height-card"
+        />
+      </cv-column>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="healthReady ? cronTitle : '-'"
+          :description="
+            healthReady && health.cron.failed_tasks.length
+              ? $t('status.cron_failed', {
+                  tasks: health.cron.failed_tasks.join(', '),
+                })
+              : $t('status.cron_description')
+          "
+          :icon="Time32"
+          :loading="loading.getHealth"
+          class="min-height-card"
+        />
+      </cv-column>
+    </cv-row>
     <!-- services -->
     <cv-row>
       <cv-column class="page-subtitle">
@@ -261,6 +349,14 @@ import {
   UtilService,
   PageTitleService,
 } from "@nethserver/ns8-ui-lib";
+import { isOutdated } from "../agentVersion";
+import Laptop32 from "@carbon/icons-vue/es/laptop/32";
+import InventoryManagement32 from "@carbon/icons-vue/es/inventory-management/32";
+import Email32 from "@carbon/icons-vue/es/email/32";
+import Time32 from "@carbon/icons-vue/es/time/32";
+
+// Same 15 minutes as the GLPI health card: the container runs the automatic actions every minute
+const CRON_SILENCE_SECONDS = 15 * 60;
 
 export default {
   name: "Status",
@@ -290,13 +386,20 @@ export default {
       },
       backupRepositories: [],
       backups: [],
+      health: null,
+      Laptop32,
+      InventoryManagement32,
+      Email32,
+      Time32,
       loading: {
         getStatus: false,
+        getHealth: false,
         listBackupRepositories: false,
         listBackups: false,
       },
       error: {
         getStatus: "",
+        getHealth: "",
         listBackupRepositories: "",
         listBackups: "",
       },
@@ -322,6 +425,89 @@ export default {
         return "";
       }
     },
+    // A stopped GLPI shows in the failed services, the health cards stay empty
+    healthReady() {
+      return !!(this.health && this.health.running);
+    },
+    inventoryTitle() {
+      const h = this.health;
+      if (!h.inventory_enabled) {
+        return this.$t("status.inventory_off");
+      }
+      const auth = ["client_credentials", "basic_auth", "none"].includes(
+        h.auth_required
+      )
+        ? h.auth_required
+        : "unset";
+      return this.$t("status.inventory_auth_" + auth);
+    },
+    inventoryDescription() {
+      const h = this.health;
+      const parts = [
+        h.inventory === "unmanaged"
+          ? this.$t("status.inventory_auth_managed_in_glpi")
+          : this.$t("status.inventory"),
+      ];
+      if (h.deploy_plugin.active) {
+        parts.push(
+          this.$t("status.deploy_active", { version: h.deploy_plugin.version })
+        );
+      }
+      return parts.join(". ");
+    },
+    cronTitle() {
+      const last = this.health.cron.last_run;
+      if (!last) {
+        return this.$t("status.cron_never");
+      }
+      const minutes = Math.max(0, Math.round((Date.now() / 1000 - last) / 60));
+      return this.$tc("status.cron_ago", minutes, { minutes });
+    },
+    outdatedAgents() {
+      const versions = (this.health && this.health.agent_versions) || {};
+      return Object.keys(versions)
+        .filter((version) => isOutdated(version))
+        .reduce((total, version) => total + versions[version], 0);
+    },
+    healthParams() {
+      return {
+        outdated: this.outdatedAgents,
+        silent: this.health.agents.silent_7d,
+        failing: this.health.notifications.failing,
+      };
+    },
+    healthWarnings() {
+      if (!this.healthReady) {
+        return [];
+      }
+      const h = this.health;
+      const warnings = [];
+      if (h.inventory_enabled && h.auth_required === "none") {
+        warnings.push("warning_no_auth");
+      }
+      if (
+        h.inventory_enabled &&
+        !["client_credentials", "basic_auth", "none"].includes(h.auth_required)
+      ) {
+        warnings.push("warning_auth_unset");
+      }
+      if (this.outdatedAgents) {
+        warnings.push("warning_outdated_agents");
+      }
+      if (h.agents.silent_7d) {
+        warnings.push("warning_silent_agents");
+      }
+      if (h.notifications.failing) {
+        warnings.push("warning_failing_emails");
+      }
+      if (
+        !h.cron.last_run ||
+        Date.now() / 1000 - h.cron.last_run > CRON_SILENCE_SECONDS
+      ) {
+        warnings.push("warning_cron_stopped");
+      }
+      return warnings;
+    },
   },
   beforeRouteEnter(to, from, next) {
     next((vm) => {
@@ -345,8 +531,52 @@ export default {
   created() {
     this.getStatus();
     this.listBackupRepositories();
+    this.getHealth();
   },
   methods: {
+    async getHealth() {
+      this.loading.getHealth = true;
+      this.error.getHealth = "";
+      const taskAction = "get-health";
+      const eventId = this.getUuid();
+
+      this.core.$root.$once(
+        `${taskAction}-aborted-${eventId}`,
+        this.getHealthAborted
+      );
+      this.core.$root.$once(
+        `${taskAction}-completed-${eventId}`,
+        this.getHealthCompleted
+      );
+
+      const res = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          extra: {
+            title: this.$t("action." + taskAction),
+            isNotificationHidden: true,
+            eventId,
+          },
+        })
+      );
+      const err = res[0];
+
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.error.getHealth = this.getErrorMessage(err);
+        this.loading.getHealth = false;
+        return;
+      }
+    },
+    getHealthAborted(taskResult, taskContext) {
+      console.error(`${taskContext.action} aborted`, taskResult);
+      this.error.getHealth = this.$t("error.generic_error");
+      this.loading.getHealth = false;
+    },
+    getHealthCompleted(taskContext, taskResult) {
+      this.health = taskResult.output;
+      this.loading.getHealth = false;
+    },
     async getStatus() {
       this.loading.getStatus = true;
       this.error.getStatus = "";

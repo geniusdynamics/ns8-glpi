@@ -20,7 +20,11 @@
         "lets_encrypt",
         "user_domain",
         "ldap_sync",
-        "user_domains_list"
+        "user_domains_list",
+        "inventory",
+        "inventory_auth",
+        "deploy",
+        "agents_count"
     ],
     "properties": {
         "host": {
@@ -52,6 +56,22 @@
                 "type": "string"
             },
             "description": "The user domains of the cluster"
+        },
+        "inventory": {
+            "type": "string",
+            "enum": ["unmanaged", "enabled", "disabled"]
+        },
+        "inventory_auth": {
+            "type": "string",
+            "enum": ["client_credentials", "basic_auth", "none"]
+        },
+        "deploy": {
+            "type": "string",
+            "enum": ["unmanaged", "enabled", "disabled"]
+        },
+        "agents_count": {
+            "type": "integer",
+            "description": "Agents known to GLPI, 0 while GLPI is stopped"
         }
     }
 }

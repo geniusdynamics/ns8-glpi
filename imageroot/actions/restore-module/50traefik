@@ -27,5 +27,8 @@ configure_retval = agent.tasks.run(agent_id=os.environ['AGENT_ID'], action='conf
     "http2https": renv.get("TRAEFIK_HTTP2HTTPS") == "True",
     "user_domain": user_domain,
     "ldap_sync": renv.get("LDAP_SYNC") == "True",
+    "inventory": renv.get("INVENTORY", "unmanaged"),
+    "inventory_auth": renv.get("INVENTORY_AUTH", "client_credentials"),
+    "deploy": renv.get("DEPLOY", "unmanaged"),
 })
 agent.assert_exp(configure_retval['exit_code'] == 0, "The configure-module subtask failed!")

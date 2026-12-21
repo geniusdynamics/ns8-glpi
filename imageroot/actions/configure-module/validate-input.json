@@ -51,6 +51,33 @@
             "type": "boolean",
             "description": "Synchronize GLPI users with the user domain every day",
             "default": false
+        },
+        "inventory": {
+            "type": "string",
+            "enum": [
+                "unmanaged",
+                "enabled",
+                "disabled"
+            ],
+            "description": "GLPI native inventory. 'unmanaged' leaves the GLPI settings as they are. Omit to keep the current value."
+        },
+        "inventory_auth": {
+            "type": "string",
+            "enum": [
+                "client_credentials",
+                "basic_auth",
+                "none"
+            ],
+            "description": "How agents authenticate: OAuth enrollment keys, one shared login, or nothing. Omit to keep the current value."
+        },
+        "deploy": {
+            "type": "string",
+            "enum": [
+                "unmanaged",
+                "enabled",
+                "disabled"
+            ],
+            "description": "Package deployment with the GLPI Inventory plugin. 'disabled' deactivates the plugin but keeps its data. Omit to keep the current value."
         }
     }
 }

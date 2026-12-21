@@ -50,8 +50,15 @@ Check if glpi can be configured
     &{config} =    Evaluate    json.loads('''${output}''')    modules=json
     Should Be Equal    ${config.host}    ${HOST}
 
-Check an unknown user domain is refused
-    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
+Check the database secrets are private
+    # Both files hold database passwords: owner only, and no secret in the environment
+    ${output} =    Execute Command    runagent -m ${module_id} stat -c '\%a \%n' database.env glpi-db.env
+    Should Be Equal    ${output}    600 database.env\n600 glpi-db.env
+    ${output}  ${rc} =    Execute Command    runagent -m ${module_id} grep -c PASSWORD environment
+    ...    return_rc=True
+    Should Not Be Equal As Integers    ${rc}  0
+
+Check an unknown user domain is refused    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
     ...    decode_json=${FALSE}    rc_expected=2
     Should Contain    ${output}    user_domain_not_found
 
@@ -64,6 +71,51 @@ Check the LDAP settings are saved
     ${output}  ${rc} =    Execute Command    runagent -m ${module_id} systemctl --user is-enabled glpi-ldap-sync.timer
     ...    return_rc=True
     Should Not Be Equal As Integers    ${rc}  0
+
+Check the agent settings of a new install
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config['inventory']}    enabled
+    Should Be Equal    ${config['inventory_auth']}    client_credentials
+    Should Be Equal    ${config['deploy']}    disabled
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    Should Be True    ${enrollment['inventory_enabled']}
+    Should Be Equal    ${enrollment['auth_required']}    client_credentials
+    Should Be Equal    ${enrollment['server_url']}    https://${HOST}/
+    Should Not Be True    ${enrollment['deploy_plugin']['active']}
+
+Check an enrollment key is created, regenerated and removed
+    ${key} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci"}
+    Should Be Equal    ${key['name']}    ci
+    ${output} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci"}
+    ...    decode_json=${FALSE}    rc_expected=2
+    Should Contain    ${output}    key_name_exists
+    # The reader role may run get-* actions: a secret shows only at creation or regeneration
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    ${listed} =    Evaluate    json.dumps($enrollment)    modules=json
+    Should Not Contain    ${listed}    ${key['client_secret']}
+    ${new} =    Run task    module/${module_id}/regenerate-agent-credentials    {"id":${key['id']}}
+    Should Be Equal    ${new['client_id']}    ${key['client_id']}
+    Should Not Be Equal    ${new['client_secret']}    ${key['client_secret']}
+    Run task    module/${module_id}/remove-enrollment-key    {"id":${key['id']}}
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    Should Be Empty    ${enrollment['keys']}
+
+Check the agents actions answer
+    ${agents} =    Run task    module/${module_id}/list-agents    {}
+    Should Be Empty    ${agents['agents']}
+    ${health} =    Run task    module/${module_id}/get-health    {}
+    Should Be True    ${health['running']}
+    Should Be True    ${health['inventory_enabled']}
+
+Check deploy installs the GLPI Inventory plugin
+    Run task    module/${module_id}/configure-module    {${BASE_CONFIG},"deploy":"enabled"}
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    Should Be True    ${enrollment['deploy_plugin']['active']}
+    # Disabling deactivates the plugin, it keeps its packages and tasks
+    Run task    module/${module_id}/configure-module    {${BASE_CONFIG},"deploy":"disabled"}
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    Should Be True    ${enrollment['deploy_plugin']['installed']}
+    Should Not Be True    ${enrollment['deploy_plugin']['active']}
 
 Check if glpi works as expected
     # The first start installs the database, so give it more time than a warm start
@@ -79,6 +131,10 @@ Fill glpi with data
     ${rc} =    Execute Command    runagent -m ${module_id} podman exec glpi-app sh -c 'echo saved-by-the-ci > /var/glpi/files/ci-backup.txt'
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0
+
+Check the backup carries the agent keys
+    ${key} =    Run task    module/${module_id}/add-enrollment-key    {"name":"ci-backup"}
+    Set Suite Variable    ${backup_key}    ${key}
 
 Check if the NethServer backup saves the instance
     # The local backup destination of the node
@@ -122,6 +178,17 @@ Check if the restored instance keeps its configuration
     Should Be Equal As Integers    ${rc}  0
     &{config} =    Evaluate    json.loads('''${output}''')    modules=json
     Should Be Equal    ${config.host}    ${HOST}
+    Should Be Equal    ${config.user_domain}    ${EMPTY}
+    Should Not Be True    ${config.ldap_sync}
+
+Check if the restored instance keeps its agent settings
+    ${enrollment} =    Run task    module/${module_id}/get-enrollment    {}
+    ${names} =    Evaluate    [k["name"] for k in $enrollment["keys"]]
+    Should Contain    ${names}    ci-backup
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config['inventory']}    enabled
+    Should Be Equal    ${config['inventory_auth']}    client_credentials
+    Should Be Equal    ${config['deploy']}    disabled
 
 Check if the restored instance keeps its data
     Wait Until Keyword Succeeds    30 times    10 seconds    GLPI answers

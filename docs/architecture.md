@@ -117,6 +117,30 @@ When the user domain is removed from the cluster, the `ns8-*` directory is
 disabled, not deleted: GLPI users stay linked to it and work again if the
 domain comes back.
 
+## Inventory and deploy
+
+`INVENTORY`, `INVENTORY_AUTH` and `DEPLOY` hold the settings. A missing value
+means unmanaged, except on an instance with no host yet, a new install,
+which gets inventory enabled, enrollment keys and deploy disabled. Updated,
+restored and cloned instances therefore keep the inventory an admin set by
+hand in GLPI.
+
+The inventory step writes only `enabled_inventory`, `auth_required` and, for
+basic authentication, a generated login and password, through
+`Config::setConfigurationValues`. GLPI's own `Conf::saveConf` is not used: it
+resets every inventory setting it is not given.
+
+The GLPI Inventory plugin archive is in the module image. `glpi-apply-config`
+extracts it to `/var/glpi/marketplace/glpiinventory` with a `.ns8-version`
+marker, and replaces it only when that marker shows another version. A plugin
+without the marker was installed by hand and is never touched. Disabling
+deploy deactivates the plugin, it never uninstalls it.
+
+The agent actions run `glpi/agents.php` in `glpi-app`: enrollment keys are
+GLPI OAuth clients named `ns8-<name>` with the inventory scope. A secret is
+returned only when a key is created or regenerated, `get-enrollment` lists
+no secret.
+
 ## Backup and restore
 
 Before the backup, `module-dump-state` dumps the `glpi` database to
@@ -148,7 +172,12 @@ see [admin-guide](admin-guide.md), then writes the settings into GLPI again.
 | --- | --- |
 | `create-module` | random database passwords |
 | `configure-module` | validates, sets the route and the environment, binds the user domain, starts the services, applies the settings |
-| `get-configuration` | reads the settings, with the user domains of the cluster |
+| `get-configuration` | reads the settings, with the user domains of the cluster and the number of agents |
+| `get-enrollment` | server URL, certificate fingerprint, inventory and deploy state, enrollment keys without their secret |
+| `regenerate-agent-credentials` | new secret for one enrollment key, or new password for the shared login. Secrets are shown only here and at key creation, never read back |
+| `add-enrollment-key`, `remove-enrollment-key` | create or delete a GLPI OAuth client named `ns8-<name>`, with the inventory scope |
+| `get-health` | counters for the Status page: agents seen today or silent for 7 days, inventory and deploy state, emails waiting or failing, last run and failures of the GLPI automatic actions |
+| `list-agents` | the agents GLPI knows, with tag, version, address, last contact and tasks |
 | `restore-module`, `import-module` | restore the database and the settings |
 | `clone-module` | binds the domain, or reconfigures a moved instance |
 | `destroy-module` | releases the user domain, removes the Traefik route |
