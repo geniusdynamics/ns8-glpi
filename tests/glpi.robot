@@ -1,8 +1,10 @@
 *** Settings ***
 Library    SSHLibrary
+Resource    api.resource
 
 *** Variables ***
 ${HOST}    glpi.example.org
+${BASE_CONFIG}    "host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"","ldap_sync":false
 # Boots the GLPI kernel in glpi-app, so the tests use its own classes. Single quotes stay out of the PHP code.
 ${GLPI_PHP}    podman exec glpi-app php -d display_errors=stderr -r 'require "/var/www/glpi/vendor/autoload.php"; (new Glpi\\Kernel\\Kernel())->boot();
 # The rows the tests read back, written as the glpi super-admin through GLPI classes like the UI does
@@ -39,7 +41,7 @@ Check if glpi is installed correctly
     Set Suite Variable    ${module_id}    ${output.module_id}
 
 Check if glpi can be configured
-    ${rc} =    Execute Command    api-cli run module/${module_id}/configure-module --data '{"host":"${HOST}","http2https":true,"lets_encrypt":false}'
+    ${rc} =    Execute Command    api-cli run module/${module_id}/configure-module --data '{${BASE_CONFIG}}'
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0
     ${output}  ${rc} =    Execute Command    api-cli run module/${module_id}/get-configuration
@@ -47,6 +49,21 @@ Check if glpi can be configured
     Should Be Equal As Integers    ${rc}  0
     &{config} =    Evaluate    json.loads('''${output}''')    modules=json
     Should Be Equal    ${config.host}    ${HOST}
+
+Check an unknown user domain is refused
+    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
+    ...    decode_json=${FALSE}    rc_expected=2
+    Should Contain    ${output}    user_domain_not_found
+
+Check the LDAP settings are saved
+    # No user domain in the CI cluster: the sync is always off without one
+    Run task    module/${module_id}/configure-module    {${BASE_CONFIG},"ldap_sync":true}
+    ${config} =    Run task    module/${module_id}/get-configuration    {}
+    Should Be Equal    ${config['user_domain']}    ${EMPTY}
+    Should Not Be True    ${config['ldap_sync']}
+    ${output}  ${rc} =    Execute Command    runagent -m ${module_id} systemctl --user is-enabled glpi-ldap-sync.timer
+    ...    return_rc=True
+    Should Not Be Equal As Integers    ${rc}  0
 
 Check if glpi works as expected
     # The first start installs the database, so give it more time than a warm start

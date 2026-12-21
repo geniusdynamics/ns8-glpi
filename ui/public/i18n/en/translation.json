@@ -35,7 +35,19 @@
     "instance_configuration": "Configure glpi",
     "domain_already_used_in_traefik": "Domain already used in traefik",
     "host_pattern": "Must be a valid fully qualified domain name",
-    "host_format": "Must be a valid fully qualified domain name"
+    "host_format": "Must be a valid fully qualified domain name",
+    "authentication": "Domain users",
+    "authentication_description": "Let users of a user domain log in to GLPI with their own credentials.",
+    "no_user_domain_title": "No user domain",
+    "no_user_domain_description": "Only GLPI local accounts can log in. Create or join a user domain (OpenLDAP or Active Directory) to let domain users log in to GLPI.",
+    "ldap_authentication": "Domain users can log in",
+    "ldap_authentication_helper": "GLPI local accounts keep working",
+    "user_domain": "User domain",
+    "choose_user_domain": "Choose a user domain",
+    "user_domain_helper": "A GLPI account with the Self-Service profile is created at the first login",
+    "user_domain_not_found": "This user domain does not exist",
+    "ldap_sync": "Daily synchronization",
+    "ldap_sync_helper": "Every day, updates names and emails and disables the accounts removed from the domain"
   },
   "about": {
     "title": "About"

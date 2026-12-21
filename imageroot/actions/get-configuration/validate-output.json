@@ -7,14 +7,20 @@
         {
             "host": "glpi.domain.org",
             "http2https": true,
-            "lets_encrypt": true
+            "lets_encrypt": true,
+            "user_domain": "ad.domain.org",
+            "ldap_sync": true,
+            "user_domains_list": ["ad.domain.org", "openldap.domain.org"]
         }
     ],
     "type": "object",
     "required": [
         "host",
         "http2https",
-        "lets_encrypt"
+        "lets_encrypt",
+        "user_domain",
+        "ldap_sync",
+        "user_domains_list"
     ],
     "properties": {
         "host": {
@@ -31,6 +37,21 @@
             "type": "boolean",
             "title": "HTTP to HTTPS redirection",
             "description": "Redirect all the HTTP requests to HTTPS"
+        },
+        "user_domain": {
+            "type": "string",
+            "description": "NS8 user domain used for LDAP authentication, empty for local accounts only"
+        },
+        "ldap_sync": {
+            "type": "boolean",
+            "description": "Synchronize GLPI users with the user domain every day"
+        },
+        "user_domains_list": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "The user domains of the cluster"
         }
     }
 }

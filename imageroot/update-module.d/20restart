@@ -12,4 +12,8 @@ set -e
 # Redirect any output to the journal (stderr)
 exec 1>&2
 
+# The GLPI entrypoint updates the database schema when the image changes
 systemctl --user try-restart glpi.service
+
+# Write the module settings again after the GLPI update
+runagent glpi-apply-config

@@ -69,6 +69,72 @@
                 </template>
               </cv-accordion-item>
             </cv-accordion>
+            <!-- domain users -->
+            <h4 class="mg-bottom">{{ $t("settings.authentication") }}</h4>
+            <p class="mg-bottom maxwidth">
+              {{ $t("settings.authentication_description") }}
+            </p>
+            <NsInlineNotification
+              v-if="!loading.getConfiguration && !userDomains.length"
+              kind="info"
+              :title="$t('settings.no_user_domain_title')"
+              :description="$t('settings.no_user_domain_description')"
+              :showCloseButton="false"
+              class="maxwidth mg-bottom"
+            />
+            <template v-else>
+              <div class="mg-bottom">
+                <NsToggle
+                  value="ldapEnabled"
+                  :label="$t('settings.ldap_authentication')"
+                  v-model="isLdapEnabled"
+                  :disabled="loading.getConfiguration || loading.configureModule"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.ldap_authentication_helper") }}
+                </div>
+              </div>
+              <template v-if="isLdapEnabled">
+                <NsComboBox
+                  v-model="userDomain"
+                  :title="$t('settings.user_domain')"
+                  :label="$t('settings.choose_user_domain')"
+                  :options="userDomains"
+                  :autoFilter="true"
+                  :autoHighlight="true"
+                  :invalid-message="$t(error.user_domain)"
+                  :helper-text="$t('settings.user_domain_helper')"
+                  :disabled="loading.getConfiguration || loading.configureModule"
+                  class="mg-bottom maxwidth"
+                  ref="user_domain"
+                />
+                <div class="mg-bottom">
+                  <NsToggle
+                    value="ldapSync"
+                    :label="$t('settings.ldap_sync')"
+                    v-model="isLdapSyncEnabled"
+                    :disabled="loading.getConfiguration || loading.configureModule"
+                  >
+                    <template slot="text-left">{{
+                      $t("settings.disabled")
+                    }}</template>
+                    <template slot="text-right">{{
+                      $t("settings.enabled")
+                    }}</template>
+                  </NsToggle>
+                  <div class="bx--form__helper-text">
+                    {{ $t("settings.ldap_sync_helper") }}
+                  </div>
+                </div>
+              </template>
+            </template>
             <cv-row v-if="error.configureModule">
               <cv-column>
                 <NsInlineNotification
@@ -125,6 +191,10 @@ export default {
       host: "",
       isLetsEncryptEnabled: false,
       isHttpToHttpsEnabled: true,
+      userDomain: "",
+      userDomains: [],
+      isLdapEnabled: false,
+      isLdapSyncEnabled: false,
       loading: {
         getConfiguration: false,
         configureModule: false,
@@ -135,6 +205,7 @@ export default {
         host: "",
         lets_encrypt: "",
         http2https: "",
+        user_domain: "",
       },
     };
   },
@@ -202,6 +273,12 @@ export default {
       this.host = config.host;
       this.isLetsEncryptEnabled = config.lets_encrypt;
       this.isHttpToHttpsEnabled = config.http2https;
+      this.userDomains = config.user_domains_list;
+      // a deleted domain would block every save, show it as disabled
+      const hasDomain = this.userDomains.includes(config.user_domain);
+      this.isLdapEnabled = hasDomain;
+      this.userDomain = hasDomain ? config.user_domain : "";
+      this.isLdapSyncEnabled = hasDomain ? config.ldap_sync : true;
 
       this.loading.getConfiguration = false;
       this.focusElement("host");
@@ -215,6 +292,14 @@ export default {
 
         if (isValidationOk) {
           this.focusElement("host");
+        }
+        isValidationOk = false;
+      }
+      if (this.isLdapEnabled && !this.userDomain) {
+        this.error.user_domain = "common.required";
+
+        if (isValidationOk) {
+          this.focusElement("user_domain");
         }
         isValidationOk = false;
       }
@@ -271,6 +356,8 @@ export default {
             host: this.host,
             lets_encrypt: this.isLetsEncryptEnabled,
             http2https: this.isHttpToHttpsEnabled,
+            user_domain: this.isLdapEnabled ? this.userDomain : "",
+            ldap_sync: this.isLdapEnabled && this.isLdapSyncEnabled,
           },
           extra: {
             title: this.$t("settings.instance_configuration", {

@@ -22,7 +22,7 @@ plugins. Several instances can run on one node, each with its own host name.
 Fill in the Settings page, or run `configure-module`:
 
 ```sh
-api-cli run module/glpi1/configure-module --data '{"host": "glpi.example.org", "http2https": true, "lets_encrypt": false}'
+api-cli run module/glpi1/configure-module --data '{"host": "glpi.example.org", "http2https": true, "lets_encrypt": false, "user_domain": "ad.example.org", "ldap_sync": true}'
 ```
 
 - `host`: host name of GLPI, with at least one dot. It must not be used by
@@ -30,6 +30,10 @@ api-cli run module/glpi1/configure-module --data '{"host": "glpi.example.org", "
 - `http2https`: redirect HTTP to HTTPS (true/false).
 - `lets_encrypt`: request a Let's Encrypt certificate (true/false). Needs a
   public name pointing to the node.
+- `user_domain`: NS8 user domain for LDAP login, OpenLDAP or Active
+  Directory. It must exist in the cluster. Empty for local accounts only.
+- `ldap_sync`: synchronize the domain users every day (true/false). Always
+  off without a user domain.
 
 Read the settings with `api-cli run module/glpi1/get-configuration`.
 
@@ -38,6 +42,31 @@ The first start installs the GLPI database, it takes about one minute. Open
 change their passwords at once (GLPI lists them on its home page):
 `glpi`/`glpi` (super-admin), `tech`/`tech`, `normal`/`normal` and
 `post-only`/`postonly`.
+
+## Users and groups
+
+Domain users log in with their domain account: the `sAMAccountName` on
+Active Directory, the `uid` on OpenLDAP. Disabled Active Directory accounts
+cannot log in. GLPI creates the account at the first login with the
+Self-Service profile, and updates the user data at each login.
+
+With `ldap_sync`, the timer `glpi-ldap-sync.timer` runs once a day, at a
+random time in the first hour. It updates the names and emails, disables the
+users removed from the domain, and enables them again if they come back.
+
+The local `glpi` account always works, even when the domain is down.
+
+The LDAP directory `ns8-<domain>` in GLPI is rewritten at each configuration:
+a change made to it in the GLPI interface is lost.
+
+### When the user domain goes away
+
+If the user domain is unreachable, the LDAP directory is kept as it is.
+
+If the user domain is removed from the cluster, the LDAP directory is
+disabled but not deleted. GLPI users stay linked to it and work again if the
+domain comes back. Local accounts still work. The same happens after a
+restore or a clone on a cluster without that domain.
 
 ## Upgrade
 
@@ -117,4 +146,17 @@ the schema state with:
 
 ```sh
 runagent -m glpi1 podman exec glpi-app php /var/www/glpi/bin/console db:is_up_to_date
+```
+
+Domain users cannot log in: check that the domain is reachable, then run
+`glpi-apply-config` and read its output. It names the step that failed.
+
+```sh
+runagent -m glpi1 glpi-apply-config
+```
+
+Run the user synchronization now:
+
+```sh
+runagent -m glpi1 systemctl --user start glpi-ldap-sync.service
 ```

@@ -17,7 +17,9 @@ for evar in [
         "TRAEFIK_HOST",
         "TRAEFIK_HTTP2HTTPS",
         "TRAEFIK_LETS_ENCRYPT",
+        "USER_DOMAIN",
+        "LDAP_SYNC",
     ]:
-    agent.set_env(evar, original_environment[evar])
+    agent.set_env(evar, original_environment.get(evar, ""))
 
 agent.dump_env()

@@ -29,6 +29,8 @@ Launch `configure-module`, by setting the following parameters:
 - `host`: a fully qualified domain name for the application
 - `http2https`: enable or disable HTTP to HTTPS redirection (true/false)
 - `lets_encrypt`: enable or disable Let's Encrypt certificate (true/false)
+- `user_domain`: NS8 user domain for LDAP login, empty for local accounts only
+- `ldap_sync`: synchronize the domain users every day (true/false)
 
 Example:
 
@@ -37,7 +39,9 @@ api-cli run module/glpi1/configure-module --data - <<EOF
 {
   "host": "glpi.example.org",
   "http2https": true,
-  "lets_encrypt": false
+  "lets_encrypt": false,
+  "user_domain": "",
+  "ldap_sync": false
 }
 EOF
 ```

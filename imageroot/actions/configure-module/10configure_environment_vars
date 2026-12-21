@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+import json
+import sys
+import agent
+
+data = json.load(sys.stdin)
+
+# The LDAP bind credentials are not saved here: glpi-apply-config reads them
+# from the LDAP proxy at every run, they never reach Redis or a unit file.
+user_domain = data.get("user_domain", "")
+agent.set_env("USER_DOMAIN", user_domain)
+# Without a user domain there is nothing to synchronize
+agent.set_env("LDAP_SYNC", bool(data.get("ldap_sync")) and user_domain != "")

@@ -17,6 +17,9 @@ import agent.tasks
 # If parsing fails, output everything to stderr
 data = json.load(sys.stdin)
 
+# Release the user domain, the LdapProxy credential is not needed anymore
+agent.bind_user_domains([])
+
 # Find default traefik instance for current node
 default_traefik_id = agent.resolve_agent_id('traefik@node')
 if default_traefik_id is None:

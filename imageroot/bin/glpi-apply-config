@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Push the module settings (user domain) into GLPI.
+# Safe to run many times. Does nothing if GLPI is not running.
+#
+
+import os
+import sys
+import time
+import subprocess
+import urllib.request
+import urllib.error
+import agent
+from agent.ldapproxy import Ldapproxy
+
+# The first start installs the GLPI database, it can take a few minutes
+STARTUP_TIMEOUT = 600
+
+if subprocess.run(["systemctl", "--user", "-q", "is-active", "glpi-app.service"]).returncode != 0:
+    print("glpi-app.service is not running, settings will be applied at next configuration", file=sys.stderr)
+    sys.exit(0)
+
+# Apache starts only after the GLPI database install or update is complete
+deadline = time.time() + STARTUP_TIMEOUT
+url = f"http://127.0.0.1:{os.environ['TCP_PORT']}/"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Any HTTP answer means Apache is up: never follow redirects to the public host name."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+while True:
+    try:
+        opener.open(url, timeout=5)
+        break
+    except urllib.error.HTTPError:
+        break
+    except Exception:
+        if time.time() > deadline:
+            print(agent.SD_ERR + "GLPI did not start in time", file=sys.stderr)
+            sys.exit(1)
+        time.sleep(3)
+
+settings = {
+    "NS8_HOST": os.environ["TRAEFIK_HOST"],
+}
+
+user_domain = os.getenv("USER_DOMAIN", "")
+if user_domain:
+    ldapproxy = Ldapproxy()
+    domain = ldapproxy.get_domain(user_domain)
+    if domain is None:
+        # The domain is gone from the cluster: disable its directory, local accounts keep working
+        print(agent.SD_WARNING + f"User domain {user_domain} not found, LDAP login disabled", file=sys.stderr)
+        settings["NS8_LDAP_DOMAIN"] = ""
+    else:
+        settings.update({
+            "NS8_LDAP_DOMAIN": user_domain,
+            "NS8_LDAP_HOST": "accountprovider",
+            "NS8_LDAP_PORT": str(domain["port"]),
+            "NS8_LDAP_SCHEMA": domain["schema"],
+            "NS8_LDAP_BASE_DN": domain["base_dn"],
+            "NS8_LDAP_BIND_DN": domain["bind_dn"],
+            "NS8_LDAP_BIND_PASSWORD": domain["bind_password"],
+            "NS8_LDAP_USERS_FILTER": ldapproxy.get_ldap_users_search_filter_clause(user_domain),
+        })
+else:
+    settings["NS8_LDAP_DOMAIN"] = ""
+
+# Secrets go through a private env file, never on the command line
+os.makedirs("secrets", mode=0o700, exist_ok=True)
+envfile = f"secrets/apply-config.env.{os.getpid()}"
+fd = os.open(envfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as fp:
+    for key, value in settings.items():
+        fp.write(f"{key}={value}\n")
+
+try:
+    with open(os.path.join(os.environ["AGENT_INSTALL_DIR"], "glpi", "apply-config.php"), "rb") as script:
+        proc = subprocess.run(["podman", "exec", "-i", f"--env-file={envfile}", "glpi-app", "php"],
+                              stdin=script, stdout=subprocess.PIPE, text=True)
+finally:
+    os.unlink(envfile)
+
+if proc.returncode != 0:
+    print(agent.SD_ERR + "GLPI configuration failed", file=sys.stderr)
+    sys.exit(proc.returncode)
