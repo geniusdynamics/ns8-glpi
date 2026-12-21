@@ -58,7 +58,8 @@ Check the database secrets are private
     ...    return_rc=True
     Should Not Be Equal As Integers    ${rc}  0
 
-Check an unknown user domain is refused    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
+Check an unknown user domain is refused
+    ${output} =    Run task    module/${module_id}/configure-module    {"host":"${HOST}","http2https":true,"lets_encrypt":false,"user_domain":"missing.example.org","ldap_sync":false}
     ...    decode_json=${FALSE}    rc_expected=2
     Should Contain    ${output}    user_domain_not_found
 
