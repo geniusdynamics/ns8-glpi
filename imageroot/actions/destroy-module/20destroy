@@ -10,12 +10,22 @@
 import os
 import sys
 import json
+import glob
 import agent
 import agent.tasks
 
 # Try to parse the stdin as JSON.
 # If parsing fails, output everything to stderr
 data = json.load(sys.stdin)
+
+# Release the user domain, the LdapProxy credential is not needed anymore
+agent.bind_user_domains([])
+
+# Remove the transient files of glpi-apply-config, if a run was interrupted.
+# The enrollment keys and the GLPI Inventory plugin live in the GLPI database
+# and the glpi-data volume, removed with the module state.
+for path in glob.glob("secrets/apply-config.env.*"):
+    os.unlink(path)
 
 # Find default traefik instance for current node
 default_traefik_id = agent.resolve_agent_id('traefik@node')

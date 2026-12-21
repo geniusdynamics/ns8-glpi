@@ -1,8 +1,8 @@
 {
   "name": "GLPI",
   "description": {
-    "en": "GLPI is an incredible Service Management software based on open source technologies. It helps you plan and manage IT changes in an easy way, solve problems efficiently, automate your business processes and gain control over your IT infrastructure.",
-    "it": "GLPI è un software di gestione dei servizi IT e degli asset, con helpdesk e inventario."
+    "en": "GLPI is an incredible Service Management software based on open source technologies. It helps you plan and manage IT changes in an easy way, solve problems efficiently, automate your business processes and gain control over your IT infrastructure. It also inventories your computers with GLPI Agent, lets users of an NS8 user domain log in, and deploys software.",
+    "it": "GLPI è un software di gestione dei servizi IT e degli asset, con helpdesk, inventario tramite GLPI Agent, accesso degli utenti del dominio e distribuzione del software."
   },
   "categories": [
     "system_administration"

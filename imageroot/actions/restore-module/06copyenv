@@ -17,7 +17,15 @@ for evar in [
         "TRAEFIK_HOST",
         "TRAEFIK_HTTP2HTTPS",
         "TRAEFIK_LETS_ENCRYPT",
+        "USER_DOMAIN",
+        "LDAP_SYNC",
     ]:
-    agent.set_env(evar, original_environment[evar])
+    agent.set_env(evar, original_environment.get(evar, ""))
+
+# A backup made before these settings existed comes from an instance the module did not manage:
+# do not keep the new-install defaults written by create-module
+agent.set_env("INVENTORY", original_environment.get("INVENTORY", "unmanaged"))
+agent.set_env("INVENTORY_AUTH", original_environment.get("INVENTORY_AUTH", "client_credentials"))
+agent.set_env("DEPLOY", original_environment.get("DEPLOY", "unmanaged"))
 
 agent.dump_env()

@@ -7,7 +7,16 @@
         {
             "host": "glpi.domain.org",
             "http2https": true,
-            "lets_encrypt": true
+            "lets_encrypt": true,
+            "user_domain": "ad.domain.org",
+            "ldap_sync": true
+        },
+        {
+            "host": "glpi.domain.org",
+            "http2https": true,
+            "lets_encrypt": false,
+            "user_domain": "",
+            "ldap_sync": false
         }
     ],
     "type": "object",
@@ -32,6 +41,43 @@
             "type": "boolean",
             "title": "HTTP to HTTPS redirection",
             "description": "Redirect all the HTTP requests to HTTPS"
+        },
+        "user_domain": {
+            "type": "string",
+            "description": "NS8 user domain used for LDAP authentication. Empty for local accounts only.",
+            "default": ""
+        },
+        "ldap_sync": {
+            "type": "boolean",
+            "description": "Synchronize GLPI users with the user domain every day",
+            "default": false
+        },
+        "inventory": {
+            "type": "string",
+            "enum": [
+                "unmanaged",
+                "enabled",
+                "disabled"
+            ],
+            "description": "GLPI native inventory. 'unmanaged' leaves the GLPI settings as they are. Omit to keep the current value."
+        },
+        "inventory_auth": {
+            "type": "string",
+            "enum": [
+                "client_credentials",
+                "basic_auth",
+                "none"
+            ],
+            "description": "How agents authenticate: OAuth enrollment keys, one shared login, or nothing. Omit to keep the current value."
+        },
+        "deploy": {
+            "type": "string",
+            "enum": [
+                "unmanaged",
+                "enabled",
+                "disabled"
+            ],
+            "description": "Package deployment with the GLPI Inventory plugin. 'disabled' deactivates the plugin but keeps its data. Omit to keep the current value."
         }
     }
 }
